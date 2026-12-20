@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>deep-osr-v1: A Real-Time Distilled Student for Monocular Four-Axis OSR2 Motion</title>
+  <meta name="description" content="A streaming student network that maps monocular video to four OSR2 motion axes in real time. Technical report, method and on-device benchmarks.">
+  <meta name="author" content="The deep-osr project">
+  <link rel="icon" href="assets/img/mark.svg">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script defer src="assets/js/site.js"></script>
+</head>
+<body id="top">
+  <header>
+    <div class="masthead">
+      <span class="byline"><img src="assets/img/mark.svg" alt="" width="24" height="24">The deep-osr project</span>
+      <span>Technical report · <time datetime="2026-12">December 2026</time></span>
+    </div>
+    <h1>deep-osr-v1<picture class="traces"><source media="(prefers-reduced-motion: reduce)" srcset="assets/img/traces-still.svg"><img src="assets/img/traces.svg" alt="" width="400" height="88"></picture></h1>
+    <p class="subtitle">A Real-Time Distilled Student for Monocular Four-Axis OSR2 Motion</p>
+    <nav aria-label="Report resources">
+      <a class="button primary" href="paper/deep-osr-v1.pdf">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H5v18h14V9l-6-6Zm0 0v6h6M9 13h6m-6 4h5"/></svg>Paper (PDF)
+      </a>
+      <a class="button" href="#" aria-disabled="true" tabindex="-1">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Code <small>Coming soon</small>
+      </a>
+      <a class="button" href="https://huggingface.co/open-osr/deep-osr-v1">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>Weights
+      </a>
+      <a class="button" href="#bibtex">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H8Q5 4 5 7v2q0 3-3 3 3 0 3 3v2q0 3 3 3h1m6-16h1q3 0 3 3v2q0 3 3 3-3 0-3 3v2q0 3-3 3h-1"/></svg>BibTeX
+      </a>
+    </nav>
+  </header>
+  <main>
+    <figure class="overview">
+      <a href="assets/img/overview.png"><img src="assets/img/overview.png" width="3000" height="1084" alt="An offline teacher and synthetic motion data supervise a streaming transformer that drives stroke, pitch, roll and twist on an OSR2 device."></a>
+      <figcaption>
+        <strong>Figure 1</strong> The student learns from offline motion estimates and synthetic ground truth, then drives four OSR2 axes in real time.
+        <span class="figure-credit">OSR2 mesh credits: ioculena’s OSR2++ (CC BY 4.0), inherited OSR2 parts by TempestMAx (CC BY-NC 4.0), and the niaoshu/NGYX rotation mod (CC BY-NC-SA 4.0).</span>
+      </figcaption>
+    </figure>
+    <section class="abstract" aria-labelledby="abstract">
+      <h2 id="abstract">Abstract</h2>
+      <p>We present deep-osr-v1, a compact streaming student network that maps monocular video to the four OSR2 pelvis axes: vertical stroke (<i>L</i><sub>0</sub>), pitch, roll, and spine twist. Distilled from a slow offline teacher (YOLO tracking, ViTPose, SimpleVO, and GVHMR/SMPL-X), it trains on about 45 hours of pseudo-labelled online dance and cosplay videos mixed with BEDLAM2 synthetic sequences providing exact ground truth for 15% of training windows, combining a partially unfrozen DINOv2-S/14 person encoder, frozen scene features, box-geometry tokens, a 4-layer rotary-position transformer, and a 256-dimensional persistent state.</p>
+      <p>With the released step-46,000 checkpoint, the full streaming pipeline reaches 137.8 fps (4.59× real time at 30 fps) in single-scale 640 detector mode and 46.4 fps (1.55×) in dual-scale 960+640 mode on an Apple M3 Max—roughly 22–60× faster than the A100 teacher. Across the four Macs and two iPhones measured, the 640 pipeline runs at 1.4–4.6× real time; the Windows ONNX Runtime benchmark reaches 0.8–1.1×, bounded by Python preprocessing rather than model compute. On held-out web dance videos, deep-osr-v1 tracks the teacher closely—strongest on twist and roll, weaker on stroke (<i>L</i><sub>0</sub>) and pitch—and in informal single-author testing, live 60 Hz commands drove a physical device smoothly and in step with the dancer once scaled via the playback app’s limit multiplier.</p>
+    </section>
+    <section>
+      <h2><span aria-hidden="true">01</span>Highlights</h2>
+      <ul class="metrics">
+        <li><b>137.8 <small>fps</small></b>M3 Max · single-scale 640<br>4.59× real time at 30 fps</li>
+        <li><b>≈22–60×</b>Faster on M3 Max than the offline teacher on A100</li>
+        <li><b>9 <small>devices</small></b>Four Macs, two iPhones and three Windows PCs</li>
+        <li><b>60 <small>Hz</small></b>Live TCode output to a physical OSR2 device</li>
+      </ul>
+    </section>
+    <section>
+      <h2><span aria-hidden="true">02</span>Method</h2>
+      <p><strong>Offline teacher.</strong> YOLOv8 tracks the dancer, ViTPose-H locates 2D joints, and SimpleVO estimates camera motion. GVHMR reconstructs the body using SMPL-X. The student learns from these motion estimates alongside exact ground truth from BEDLAM2, which supplies 15% of training windows.</p>
+      <p><strong>Streaming student.</strong> For each frame, the student combines a partially fine-tuned DINOv2-S/14 person crop encoding, frozen scene features and bounding-box geometry into one 256-dimensional token. A four-layer transformer processes overlapping windows of up to 64 frames. During training, a persistent state carries context between windows. At playback, each window starts from the same learned state.</p>
+      <p><strong>Physical outputs.</strong> The student predicts pelvis rotation, pelvis rotation relative to the chest, gravity direction and normalised pelvis height. An analytic projection converts these quantities into <span class="stroke">stroke (L0)</span>, <span class="pitch">pitch (R2)</span>, <span class="roll">roll (R1)</span> and <span class="twist">twist (R0)</span>. The player filters and scales the motion before sending TCode commands.</p>
+      <figure>
+        <a href="assets/img/architecture.png"><img src="assets/img/architecture.png" width="3000" height="2530" alt="Frame encoding, temporal attention, persistent state and per-frame prediction heads in the streaming student."></a>
+        <figcaption><strong>Architecture</strong> The student predicts physical quantities per frame. Dashed boxes mark training-only components.</figcaption>
+      </figure>
+    </section>
+    <section>
+      <h2><span aria-hidden="true">03</span>On-device speed</h2>
+      <figure>
+        <a href="assets/img/speed.png"><img src="assets/img/speed.png" width="3000" height="1609" alt="End-to-end speed across nine devices: 0.81–4.59× real time at 640 and 0.52–2.76× at 960+640. The dashed line marks 30 fps."></a>
+        <figcaption><strong>End-to-end throughput</strong> On Windows, Python preprocessing limits the benchmark more than model inference does.</figcaption>
+      </figure>
+    </section>
+    <section>
+      <h2><span aria-hidden="true">04</span>Real-device demo</h2>
+      <div class="demo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4.5" width="20" height="15" rx="3"/><path d="m10 9 5 3-5 3Z"/></svg>
+        <p>Videos of the device following dance videos will be posted here.</p>
+      </div>
+    </section>
+    <section>
+      <h2><span aria-hidden="true">05</span>Ethics &amp; licence</h2>
+      <p>The report contains no real video frames, video IDs or uploader names. The illustrations use schematics, measurements and a neutral-pose render of the device.</p>
+      <p>The model weights are for non-commercial use only. They inherit the restrictions of BEDLAM2 and SMPL-X and are licensed under <strong>CC BY-NC-SA 4.0</strong>.</p>
+    </section>
+    <section id="bibtex" tabindex="-1">
+      <div class="citation">
+        <h2><span aria-hidden="true">06</span>BibTeX</h2>
+        <button class="button" type="button" id="copy" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></svg><span aria-live="polite">Copy</span>
+        </button>
+      </div>
+      <pre><code>@techreport{deeposr2026v1,
+  title={deep-osr-v1: A Real-Time Distilled Student for Monocular Four-Axis OSR2 Motion},
+  author={{The deep-osr project}},
+  year={2026},
+  month={dec},
+  type={Technical Report}
+}</code></pre>
+    </section>
+  </main>
+  <footer><span>© 2026 The deep-osr project</span><a href="#top">Back to top ↑</a></footer>
+</body>
+</html>
